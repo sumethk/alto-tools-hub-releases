@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   publish:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: windows-latest
     steps:
       - name: Checkout staged assets
@@ -24,11 +25,38 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if (!(Test-Path -LiteralPath "release-metadata.json" -PathType Leaf)) {
+            Write-Host "No staged release metadata present; skipping."
+            return
+          }
           $metadata = Get-Content release-metadata.json -Raw | ConvertFrom-Json
           $tag = [string]$metadata.tag
           $prerelease = [bool]$metadata.prerelease
           if ($tag -notmatch '^v\d+\.\d+\.\d+$') {
             throw "Invalid release tag: $tag"
+          }
+
+          $partGroups = @(Get-ChildItem release-assets -Filter "*.part*" -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^(.+)\.part\d{3,}$' } |
+            Group-Object { [regex]::Match($_.Name, '^(.+)\.part\d{3,}$').Groups[1].Value })
+          foreach ($group in $partGroups) {
+            $targetPath = Join-Path "release-assets" $group.Name
+            $outStream = [IO.File]::Create($targetPath)
+            try {
+              foreach ($part in ($group.Group | Sort-Object Name)) {
+                $inStream = [IO.File]::OpenRead($part.FullName)
+                try {
+                  $inStream.CopyTo($outStream)
+                } finally {
+                  $inStream.Dispose()
+                }
+              }
+            } finally {
+              $outStream.Dispose()
+            }
+            foreach ($part in $group.Group) {
+              Remove-Item -LiteralPath $part.FullName -Force
+            }
           }
 
           $windowsAssets = @(
@@ -94,7 +122,7 @@ jobs:
             "release", "create", $tag
           ) + $assetPaths + @(
             "--repo", $env:GITHUB_REPOSITORY,
-            "--target", $env:GITHUB_SHA,
+            "--target", "main",
             "--title", "Alto Tools Hub $tag",
             "--notes-file", "release-notes.md"
           )
@@ -102,3 +130,23 @@ jobs:
             $releaseArguments += "--prerelease"
           }
           gh @releaseArguments
+
+      - name: Prune staged binary payload branch
+        shell: pwsh
+        run: |
+          if (!(Test-Path -LiteralPath "release-metadata.json" -PathType Leaf)) {
+            return
+          }
+          $metadata = Get-Content release-metadata.json -Raw | ConvertFrom-Json
+          $tag = [string]$metadata.tag
+          $workflowContent = Get-Content ".github/workflows/publish-release.yml" -Raw
+          git config user.name "alto-tools-release-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout --orphan clean-release-payloads
+          git rm -rf --ignore-unmatch .
+          New-Item -ItemType Directory -Path ".github/workflows" -Force | Out-Null
+          $workflowContent | Set-Content -LiteralPath ".github/workflows/publish-release.yml" -Encoding UTF8
+          "Last published release: $tag" | Set-Content -LiteralPath "STAGED_STATUS.txt" -Encoding UTF8
+          git add ".github/workflows/publish-release.yml" "STAGED_STATUS.txt"
+          git commit -m "Prune staged release payload for $tag [skip ci]"
+          git push --force origin HEAD:release-payloads
