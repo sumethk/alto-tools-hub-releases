@@ -31,7 +31,7 @@ jobs:
             throw "Invalid release tag: $tag"
           }
 
-          $expectedAssets = @(
+          $windowsAssets = @(
             "AltoToolsHubSetup.msi",
             "AltoToolsHubSetup.msi.sha256",
             "Install-AltoToolsHub-MSI.cmd",
@@ -41,17 +41,41 @@ jobs:
             "AltoToolsHubUpdate.zip",
             "AltoToolsHubUpdate.zip.sha256"
           )
+          $macosAssets = @(
+            "AltoToolsHub-$tag-macOS-arm64.dmg",
+            "AltoToolsHub-$tag-macOS-arm64.dmg.sha256",
+            "AltoToolsHub-$tag-macOS-arm64.zip",
+            "AltoToolsHub-$tag-macOS-arm64.zip.sha256",
+            "Install-AltoToolsHub-macOS.command",
+            "AltoToolsHubMacUpdate.zip",
+            "AltoToolsHubMacUpdate.zip.sha256"
+          )
           $actualAssets = @(Get-ChildItem release-assets -File | Select-Object -ExpandProperty Name | Sort-Object)
-          $expectedSorted = @($expectedAssets | Sort-Object)
-          if (Compare-Object $actualAssets $expectedSorted) {
+          $expectedWindowsOnly = @($windowsAssets | Sort-Object)
+          $expectedCombined = @(($windowsAssets + $macosAssets) | Sort-Object)
+          $hasMac = $false
+          if (-not (Compare-Object $actualAssets $expectedCombined)) {
+            $expectedAssets = $windowsAssets + $macosAssets
+            $hasMac = $true
+          } elseif (-not (Compare-Object $actualAssets $expectedWindowsOnly)) {
+            $expectedAssets = $windowsAssets
+          } else {
             throw "Staged release assets do not match the public allowlist."
           }
 
-          foreach ($pair in @(
+          $pairs = @(
             @{ File = "AltoToolsHubSetup.msi"; Checksum = "AltoToolsHubSetup.msi.sha256" },
             @{ File = "AltoToolsHub-$tag-Windows.zip"; Checksum = "AltoToolsHub-$tag-Windows.zip.sha256" },
             @{ File = "AltoToolsHubUpdate.zip"; Checksum = "AltoToolsHubUpdate.zip.sha256" }
-          )) {
+          )
+          if ($hasMac) {
+            $pairs += @(
+              @{ File = "AltoToolsHub-$tag-macOS-arm64.dmg"; Checksum = "AltoToolsHub-$tag-macOS-arm64.dmg.sha256" },
+              @{ File = "AltoToolsHub-$tag-macOS-arm64.zip"; Checksum = "AltoToolsHub-$tag-macOS-arm64.zip.sha256" },
+              @{ File = "AltoToolsHubMacUpdate.zip"; Checksum = "AltoToolsHubMacUpdate.zip.sha256" }
+            )
+          }
+          foreach ($pair in $pairs) {
             $filePath = Join-Path "release-assets" $pair.File
             $checksumPath = Join-Path "release-assets" $pair.Checksum
             $expectedHash = ((Get-Content $checksumPath -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
