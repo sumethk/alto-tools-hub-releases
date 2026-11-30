@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "product": "Alto Tools Hub",
+  "tag": "v1.2.55",
+  "version": "1.2.55",
+  "prerelease": false,
+  "assets": [
+    "AltoToolsHubSetup.msi",
+    "AltoToolsHubSetup.msi.sha256",
+    "Install-AltoToolsHub-MSI.cmd",
+    "Install-AltoToolsHub-MSI.ps1",
+    "AltoToolsHub-v1.2.55-Windows.zip",
+    "AltoToolsHub-v1.2.55-Windows.zip.sha256",
+    "AltoToolsHubUpdate.zip",
+    "AltoToolsHubUpdate.zip.sha256",
+    "AltoToolsHub-v1.2.55-macOS-arm64.dmg",
+    "AltoToolsHub-v1.2.55-macOS-arm64.dmg.sha256",
+    "AltoToolsHub-v1.2.55-macOS-arm64.zip",
+    "AltoToolsHub-v1.2.55-macOS-arm64.zip.sha256",
+    "Install-AltoToolsHub-macOS.command",
+    "AltoToolsHubMacUpdate.zip",
+    "AltoToolsHubMacUpdate.zip.sha256"
+  ]
+}
