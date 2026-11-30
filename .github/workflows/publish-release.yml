@@ -133,20 +133,16 @@ jobs:
 
       - name: Prune staged binary payload branch
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if (!(Test-Path -LiteralPath "release-metadata.json" -PathType Leaf)) {
             return
           }
-          $metadata = Get-Content release-metadata.json -Raw | ConvertFrom-Json
-          $tag = [string]$metadata.tag
-          $workflowContent = Get-Content ".github/workflows/publish-release.yml" -Raw
-          git config user.name "alto-tools-release-bot"
-          git config user.email "actions@users.noreply.github.com"
-          git checkout --orphan clean-release-payloads
-          git rm -rf --ignore-unmatch .
-          New-Item -ItemType Directory -Path ".github/workflows" -Force | Out-Null
-          $workflowContent | Set-Content -LiteralPath ".github/workflows/publish-release.yml" -Encoding UTF8
-          "Last published release: $tag" | Set-Content -LiteralPath "STAGED_STATUS.txt" -Encoding UTF8
-          git add ".github/workflows/publish-release.yml" "STAGED_STATUS.txt"
-          git commit -m "Prune staged release payload for $tag [skip ci]"
-          git push --force origin HEAD:release-payloads
+          gh api -X DELETE "repos/$env:GITHUB_REPOSITORY/git/refs/heads/release-payloads" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh api "repos/$env:GITHUB_REPOSITORY/branches/release-payloads" *> $null
+            if ($LASTEXITCODE -eq 0) {
+              throw "Failed to delete staged release-payloads branch."
+            }
+          }
